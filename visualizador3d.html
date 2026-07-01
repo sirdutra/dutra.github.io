@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dança da Chuva - Babylon Engine Core</title>
+    <style>
+        html, body { overflow: hidden; width: 100%; height: 100%; margin: 0; padding: 0; background-color: #0b0b0d; }
+        #renderCanvas { width: 100%; height: 100%; touch-action: none; }
+    </style>
+    <script src="https://cdn.babylonjs.com/babylon.js"></script>
+    <script src="https://cdn.babylonjs.com/loaders/babylonjs.loaders.min.js"></script>
+</head>
+<body>
+
+    <canvas id="renderCanvas"></canvas>
+
+    <script>
+        // 1. Mapeamento de Hardware e Tela
+        const canvas = document.getElementById("renderCanvas");
+        const engine = new BABYLON.Engine(canvas, true, { preserveDrawingBuffer: true, stencil: true });
+        // 2. Construção do Mundo (Cena)
+        const createScene = function () {
+            const scene = new BABYLON.Scene(engine);
+            // Criamos uma função assíncrona porque o WebXR precisa checar o celular em tempo real
+    async function ativarAR() {
+        try {
+            // Inicializa os recursos de AR do Babylon
+            const xrHelper = await scene.createDefaultXRExperienceAsync({
+                uiOptions: {
+                    sessionMode: "immersive-ar", // Força o modo Realidade Aumentada
+                    referenceSpaceType: "local-floor" // Tenta jogar o modelo no nível do chão detectado
+                },
+                optionalFeatures: true
+            });
+
+            console.log("WebXR pronto! Botão de AR injetado na tela.");
+            
+            // Ajuste opcional: Quando o usuário entrar na AR, podemos reajustar a escala do apartamento
+            xrHelper.baseExperience.onStateChangedObservable.add((state) => {
+                if (state === BABYLON.WebXRState.IN_XR) {
+                    // Se o modelo ficar gigante na mesa, você pode diminuir a escala dele aqui dentro:
+                    // apartamento.scaling = new BABYLON.Vector3(0.5, 0.5, 0.5);
+                }
+            });
+
+        } catch (erro) {
+            console.log("O seu celular ou navegador não suporta WebXR nativo: ", erro);
+        }
+    }
+
+    // Dispara a ativação dos recursos de AR
+    ativarAR();
+            // Configuração da Câmera Orbital (Ajuste os números iniciais)
+            const camera = new BABYLON.ArcRotateCamera("camera",
+            BABYLON.Tools.ToRadians(225), //girar a camera
+            BABYLON.Tools.ToRadians(70), //olhar mais de cima
+            10,
+            BABYLON.Vector3.Zero(),
+            scene
+            );
+            camera.fov = 1.15;
+           
+            camera.attachControl(canvas, true);
+            
+            // LIMITADORES DE SEGURANÇA E AJUSTE DE SENSIBILIDADE:
+            camera.panningSensibility = 1550; //qnto maior, mais pesado e lento
+            camera.panningInertia = 0.9; //efeito sabão, qnto maior mais tempo "escorrega" na tela
+            camera.lowerRadiusLimit = 0.5;
+            camera.upperRadiusLimit = 50;
+            camera.minZ = 0.1;
+            camera.wheelPrecision = 100.0; //sensibilidade do scroll
+            // CRIAR O FUNDO 360° NÍTIDO (PhotoDome)
+            const dome = new BABYLON.PhotoDome(
+                "fundo360",
+                "fundo_360.jpg", // Nome do seu arquivo de imagem 360
+                {
+                    resolution: 32, // Define a qualidade geométrica da esfera
+                    size: 100,      // Deixa a esfera gigante para ficar bem atrás do apartamento
+                },
+                scene  
+            );
+            dome.rotation.y = BABYLON.Tools.ToRadians(8);
+            // Limitadores de segurança para o usuário não "fugir" do apartamento
+            camera.lowerRadiusLimit = 0.5;  // Limite máximo de zoom in
+            camera.upperRadiusLimit = 50; // Limite máximo de zoom out
+            camera.minZ = 0.1;
+
+            // Criar uma luz básica para o caso do modelo não ter luz própria
+            const light = new BABYLON.HemisphericLight("light", new BABYLON.Vector3(0, 1, 0), scene);
+            light.intensity = 0.7;
+
+            // CONFIGURAÇÃO DO AMBIENTE (O arquivo .env que você exportou do Sandbox)
+            // Se você exportou um arquivo de luz do sandbox, descomente a linha abaixo e mude o nome
+            // scene.environmentTexture = BABYLON.CubeTexture.CreateFromPrefilteredData("seu_ambiente.env", scene);
+
+            // 4. Carregamento do Modelo do Apartamento
+    BABYLON.SceneLoader.Append("", "ar.glb", scene, function (scene) {
+        
+        // Procuramos a malha principal do apartamento (o nó raiz do arquivo .glb)
+        // Geralmente o Babylon cria um nó chamado "__root__" para arquivos GLTF/GLB
+        const apartamento = scene.getMeshByName("__root__");
+
+        if (apartamento) {
+            // Forçamos a câmera a olhar e orbitar APENAS ao redor do apartamento
+            camera.setTarget(apartamento.position);
+            //altura do apto no eixo y
+            apartamento.position.y = -0.17;
+            // Ajustamos o zoom inicial da câmera baseado APENAS no tamanho do apartamento
+            // O número 15 abaixo é a distância da câmera. Se o apto ainda parecer longe, diminua para 5 ou 8.
+            camera.radius = 0.8; 
+        } else {
+            // Caso o modelo não tenha o nó raiz padrão, usamos o foco automático do Babylon
+            scene.createDefaultCameraOrLight(true, true, true);
+        }
+
+        // Se o apartamento parecer "enterrado" no chão ou desalinhado com o fundo,
+        // você pode ajustar a altura do fundo 360° mudando a posição Y dele aqui:
+        // dome.position.y = -5; 
+
+    });
+
+            return scene;
+        };
+
+        // 3. Inicialização do Motor em Tempo Real
+        const scene = createScene();
+
+        // Loop de renderização (Roda a 60 frames por segundo cravados na GPU)
+        engine.runRenderLoop(function () {
+            scene.render();
+        });
+
+        // Evento crítico para o site não quebrar quando o usuário girar o celular (Redimensionamento)
+        window.addEventListener("resize", function () {
+            engine.resize();
+        });
+    </script>
+</body>
+</html>
